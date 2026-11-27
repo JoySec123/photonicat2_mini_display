@@ -1,5 +1,6 @@
 {
-    "config_version": 103,
+    "config_version": 104,
+    "ping_interval_seconds": 1,
     "ping_site0": "1.1.1.1",
     "ping_type0": "icmp",
     "ping_site1": "photonicat.com",

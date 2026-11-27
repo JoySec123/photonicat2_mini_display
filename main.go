@@ -60,23 +60,24 @@ const (
 	STATE_FADE_OUT = 3
 	STATE_OFF      = 4
 
-	DEFAULT_FPS               = 3
+	DEFAULT_FPS = 3
 	// SCROLL_FPS is the frame rate used only while a text value is actively
 	// scrolling as a ticker (long SSID/IP/etc.). It is high enough for smooth
 	// motion; the loop drops back to DEFAULT_FPS the moment nothing overflows,
 	// so idle power draw is unchanged.
-	SCROLL_FPS                = 30
-	DEFAULT_IDLE_TIMEOUT      = 60 * time.Second
-	ON_CHARGING_IDLE_TIMEOUT  = 365 * 86400 * time.Second
-	KEYBOARD_DEBOUNCE_TIME    = 40 * time.Millisecond
-	ZERO_BACKLIGHT_DELAY      = 5 * time.Second
-	OFF_TIMEOUT               = 3 * time.Second
+	SCROLL_FPS               = 30
+	DEFAULT_IDLE_TIMEOUT     = 60 * time.Second
+	ON_CHARGING_IDLE_TIMEOUT = 365 * 86400 * time.Second
+	KEYBOARD_DEBOUNCE_TIME   = 40 * time.Millisecond
+	ZERO_BACKLIGHT_DELAY     = 5 * time.Second
+	OFF_TIMEOUT              = 3 * time.Second
 	// Dynamic data (SMS, and anything not shown on the current page) refreshes
 	// once a minute whether the screen is on or idle-dark, so wake shows current
 	// values without a burst of collectors.
 	INTERVAL_DATA_COLLECT = 60 * time.Second
 	// Ping is page-sensitive: when the screen is awake and the current page
-	// shows Ping0/Ping1, poll at 1 Hz; otherwise the same 1-minute cadence.
+	// shows Ping0/Ping1, poll at the configured cadence (1 Hz by default);
+	// otherwise use at least the same 1-minute power-saving cadence.
 	INTERVAL_PING_ACTIVE = 1 * time.Second
 	INTERVAL_PING_IDLE   = INTERVAL_DATA_COLLECT
 	// Linux stats (CPU bars, mem, temps…) run at 2 Hz (0.5s) while the
@@ -142,21 +143,21 @@ var (
 
 	frameMutex sync.RWMutex
 	// Optimized buffer manager
-	bufferManager   *BufferManager
-	frames          int
-	dataMutex       sync.RWMutex
-	dynamicData     map[string]string
-	imageCache      map[string]*image.RGBA
-	imageCacheMu    sync.RWMutex
-	cfg             Config
-	dftCfg          Config
-	userCfg         Config
-	currPageIdx     int
-	fonts              map[string]FontConfig
-	assetsPrefix       = "."
-	globalData         sync.Map
-	autoRotatePages    = false
-	customMetricsMgr   *CustomMetricManager
+	bufferManager    *BufferManager
+	frames           int
+	dataMutex        sync.RWMutex
+	dynamicData      map[string]string
+	imageCache       map[string]*image.RGBA
+	imageCacheMu     sync.RWMutex
+	cfg              Config
+	dftCfg           Config
+	userCfg          Config
+	currPageIdx      int
+	fonts            map[string]FontConfig
+	assetsPrefix     = "."
+	globalData       sync.Map
+	autoRotatePages  = false
+	customMetricsMgr *CustomMetricManager
 
 	// Frame buffer pool is now managed by BufferManager
 
@@ -379,21 +380,21 @@ type Size struct {
 
 // DisplayElement represents one UI element to render.
 type DisplayElement struct {
-	Type        string       `json:"type"`
-	Label       string       `json:"label"`
-	Position    Position     `json:"position"`
-	Font        string       `json:"font,omitempty"`
-	Color       []int        `json:"color,omitempty"`
-	Units       string       `json:"units,omitempty"`
-	DataKey     string       `json:"data_key,omitempty"`
+	Type     string   `json:"type"`
+	Label    string   `json:"label"`
+	Position Position `json:"position"`
+	Font     string   `json:"font,omitempty"`
+	Color    []int    `json:"color,omitempty"`
+	Units    string   `json:"units,omitempty"`
+	DataKey  string   `json:"data_key,omitempty"`
 	// LabelDataKey, when set on an hbar, loads a string (e.g. MemUsage "3.2/16")
 	// drawn centered over the bar; Units is appended if present ("GB" → "3.2/16GB").
-	LabelDataKey string       `json:"label_data_key,omitempty"`
-	UnitsFont    string       `json:"units_font,omitempty"`
+	LabelDataKey string `json:"label_data_key,omitempty"`
+	UnitsFont    string `json:"units_font,omitempty"`
 	// UnitsDy nudges the units text vertically off wherever it would otherwise
 	// land (negative = up, positive = down). A fine-tuning knob; for stacking
 	// the unit under the value use UnitsBelow.
-	UnitsDy      int          `json:"units_dy,omitempty"`
+	UnitsDy int `json:"units_dy,omitempty"`
 	// UnitsBelow, when > 0, moves the units onto their own line under the
 	// value's left edge, with exactly this many pixels of clear space between
 	// the two inks. Trailing units share the value's baseline 1px past its
@@ -401,12 +402,12 @@ type DisplayElement struct {
 	// against the GPS page's 62px speed digits the 12px "km/h" ends up nested
 	// in the digits' bottom-right corner, and the panel has no spare width to
 	// push it further right. 0 (the default) keeps the trailing placement.
-	UnitsBelow   int          `json:"units_below,omitempty"`
-	IconPath     string       `json:"icon_path,omitempty"`
-	Enable       int          `json:"enable,omitempty"`
-	Size         *Size        `json:"size,omitempty"`         // for icons, if provided
-	Size2        *Size        `json:"_size,omitempty"`        // sometimes provided as _size
-	GraphConfig  *GraphConfig `json:"graph_config,omitempty"` // for graph elements
+	UnitsBelow  int          `json:"units_below,omitempty"`
+	IconPath    string       `json:"icon_path,omitempty"`
+	Enable      int          `json:"enable,omitempty"`
+	Size        *Size        `json:"size,omitempty"`         // for icons, if provided
+	Size2       *Size        `json:"_size,omitempty"`        // sometimes provided as _size
+	GraphConfig *GraphConfig `json:"graph_config,omitempty"` // for graph elements
 	// AnchorAfterDataKey, when set on an icon, positions the icon immediately to
 	// the right of the named text data_key's rendered value (Position.X is then
 	// the text's start x, and the icon is offset by the measured text width plus
@@ -437,12 +438,13 @@ type DisplayTemplate struct {
 
 // Config represents the overall config JSON.
 type Config struct {
-	ScreenDimmerTimeOnBatterySeconds int                 `json:"screen_dimmer_time_on_battery_seconds"`
-	ScreenDimmerTimeOnDCSeconds      int                 `json:"screen_dimmer_time_on_dc_seconds"`
-	ScreenMaxBrightness              int                 `json:"screen_max_brightness"`
-	ScreenMinBrightness              int                 `json:"screen_min_brightness"`
-	PingSite0                        string              `json:"ping_site0"`
-	PingSite1                        string              `json:"ping_site1"`
+	ScreenDimmerTimeOnBatterySeconds int    `json:"screen_dimmer_time_on_battery_seconds"`
+	ScreenDimmerTimeOnDCSeconds      int    `json:"screen_dimmer_time_on_dc_seconds"`
+	ScreenMaxBrightness              int    `json:"screen_max_brightness"`
+	ScreenMinBrightness              int    `json:"screen_min_brightness"`
+	PingSite0                        string `json:"ping_site0"`
+	PingSite1                        string `json:"ping_site1"`
+	PingIntervalSeconds              int    `json:"ping_interval_seconds"`
 	// PingType0/1 select each row's probe: "icmp" (default), "tcp" (one TCP
 	// handshake to host[:port], port 443 when omitted), "http" or "https"
 	// (one GET, gen_204 style — any HTTP response counts; https times the
@@ -454,17 +456,18 @@ type Config struct {
 	// UI (and support) can tell what this firmware understands. mergeConfigs
 	// forces the shipped value, so a stale copy in user_config never wins.
 	// History: 100 = pre-versioned scheme, 101 = ping_type0/1 (tcp/http
-	// ping), 102 = "https" ping type, 103 = show_wifi_qr (Wi-Fi QR pages).
-	ConfigVersion int `json:"config_version,omitempty"`
-	DisplayTemplate                  DisplayTemplate     `json:"display_template"`
-	ShowSms                          bool                `json:"show_sms"`
+	// ping), 102 = "https" ping type, 103 = show_wifi_qr (Wi-Fi QR pages),
+	// 104 = configurable ping collection interval.
+	ConfigVersion   int             `json:"config_version,omitempty"`
+	DisplayTemplate DisplayTemplate `json:"display_template"`
+	ShowSms         bool            `json:"show_sms"`
 	// ShowWifiQr shows one "scan to join" QR page per access point. A pointer
 	// so "absent" (every user_config written before this existed) stays
 	// distinct from false and inherits the shipped default, which is on.
-	ShowWifiQr *bool `json:"show_wifi_qr,omitempty"`
-	SmsLimitForScreen                int                 `json:"sms_limit_for_screen"`
-	CustomMetrics                    CustomMetricsConfig `json:"custom_metrics,omitempty"`
-	PublicIPLookup                   PublicIPLookup      `json:"public_ip_lookup,omitempty"`
+	ShowWifiQr        *bool               `json:"show_wifi_qr,omitempty"`
+	SmsLimitForScreen int                 `json:"sms_limit_for_screen"`
+	CustomMetrics     CustomMetricsConfig `json:"custom_metrics,omitempty"`
+	PublicIPLookup    PublicIPLookup      `json:"public_ip_lookup,omitempty"`
 	// ColorTheme is the name of the color theme the web UI last applied. The
 	// firmware only round-trips it so the UI can highlight the active theme.
 	ColorTheme string `json:"color_theme,omitempty"`
@@ -673,11 +676,19 @@ func updateIntervals() {
 	signalGpsReschedule()
 }
 
-// currentPingInterval returns 1s (1 Hz) when the screen is awake and the
-// current page shows ping metrics; otherwise 1 minute (idle or other pages).
+// currentPingInterval uses the configured cadence when the screen is awake and
+// the current page shows ping metrics; other states keep at least a 1-minute
+// power-saving interval, or a longer configured one.
 func currentPingInterval() time.Duration {
+	interval := time.Duration(cfg.PingIntervalSeconds) * time.Second
+	if interval <= 0 {
+		interval = INTERVAL_PING_ACTIVE
+	}
 	if idleState != STATE_IDLE && pageShowsPing(currPageIdx) {
-		return INTERVAL_PING_ACTIVE
+		return interval
+	}
+	if interval > INTERVAL_PING_IDLE {
+		return interval
 	}
 	return INTERVAL_PING_IDLE
 }
@@ -890,7 +901,7 @@ func main() {
 		}()
 	}
 
-	// Ping: 1 Hz on the ping page while awake, otherwise 1 minute. Each row runs
+	// Ping: configured cadence on the ping page, at least 1 minute elsewhere. Each row runs
 	// on its own collector goroutine with its own reschedule channel, so a host
 	// that is slow, dead or stuck in DNS only stretches its own row's cadence -
 	// the other row keeps ticking. Only the first mirrors the live cadence into

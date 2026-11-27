@@ -719,7 +719,7 @@ func deepMergeJSONOpt(dst, src map[string]interface{}, replaceArrays bool) map[s
 		// always an unset/malformed value, so preserve the dst default instead.
 		// Note: screen_min_brightness is intentionally NOT in this list — 0 is a
 		// valid, user-selectable value (backlight fully off when idle).
-		if key == "screen_max_brightness" ||
+		if key == "screen_max_brightness" || key == "ping_interval_seconds" ||
 			key == "screen_dimmer_time_on_battery_seconds" || key == "screen_dimmer_time_on_dc_seconds" {
 			if numVal, ok := srcVal.(float64); ok && numVal == 0 {
 				continue // Don't override with zero value
@@ -824,6 +824,12 @@ func mergeConfigs() error {
 	// hand-edited user_config can never turn a row off.
 	cfg.PingType0 = normalizePingType(cfg.PingType0)
 	cfg.PingType1 = normalizePingType(cfg.PingType1)
+	if cfg.PingIntervalSeconds == 0 {
+		cfg.PingIntervalSeconds = 1
+	}
+	if cfg.PingIntervalSeconds < 1 || cfg.PingIntervalSeconds > 3600 {
+		return fmt.Errorf("ping_interval_seconds must be in [1,3600], got %d", cfg.PingIntervalSeconds)
+	}
 
 	// config_version describes the shipped default config's schema, so the
 	// value from config.json always wins over whatever an old user_config
@@ -892,6 +898,7 @@ func mergeConfigs() error {
 		totalNumPages = cfgNumPages
 	}
 
+	signalPingReschedule()
 	return nil
 }
 

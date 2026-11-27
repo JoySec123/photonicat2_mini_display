@@ -307,6 +307,55 @@ func TestMergeConfigsPingSiteFallbacks(t *testing.T) {
 	}
 }
 
+func TestMergeConfigsPingIntervalAndReschedule(t *testing.T) {
+	savedDft, savedUser, savedCfg := dftCfg, userCfg, cfg
+	defer func() { dftCfg, userCfg, cfg = savedDft, savedUser, savedCfg }()
+
+	dftCfg = Config{PingIntervalSeconds: 1}
+	userCfg = Config{PingIntervalSeconds: 30}
+	for _, ch := range pingReschedule {
+		select {
+		case <-ch:
+		default:
+		}
+	}
+	if err := mergeConfigs(); err != nil {
+		t.Fatalf("mergeConfigs: %v", err)
+	}
+	if cfg.PingIntervalSeconds != 30 {
+		t.Errorf("PingIntervalSeconds = %d, want 30", cfg.PingIntervalSeconds)
+	}
+	for i, ch := range pingReschedule {
+		select {
+		case <-ch:
+		default:
+			t.Errorf("ping row %d was not rescheduled after the config change", i)
+		}
+	}
+
+	dftCfg = Config{PingIntervalSeconds: 1}
+	userCfg = Config{}
+	if err := mergeConfigs(); err != nil {
+		t.Fatalf("mergeConfigs with missing interval: %v", err)
+	}
+	if cfg.PingIntervalSeconds != 1 {
+		t.Errorf("missing interval should inherit 1s, got %d", cfg.PingIntervalSeconds)
+	}
+}
+
+func TestMergeConfigsRejectsInvalidPingInterval(t *testing.T) {
+	savedDft, savedUser, savedCfg := dftCfg, userCfg, cfg
+	defer func() { dftCfg, userCfg, cfg = savedDft, savedUser, savedCfg }()
+
+	for _, value := range []int{-1, 3601} {
+		dftCfg = Config{PingIntervalSeconds: 1}
+		userCfg = Config{PingIntervalSeconds: value}
+		if err := mergeConfigs(); err == nil {
+			t.Errorf("mergeConfigs accepted ping interval %d", value)
+		}
+	}
+}
+
 // Negative dimmer timeouts are rejected rather than silently accepted — a
 // negative value would make the idle comparison always true.
 func TestMergeConfigsRejectsNegativeDimmerTimes(t *testing.T) {

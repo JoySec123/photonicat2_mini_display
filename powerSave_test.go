@@ -57,7 +57,7 @@ func TestDisplayAsleepRequiresIdleState(t *testing.T) {
 	}
 }
 
-// Ping cadence is 1s only while awake on a page that shows Ping0/Ping1;
+// The default Ping cadence is 1s only while awake on a page that shows Ping0/Ping1;
 // every other case (idle, non-ping page, SMS) stays on the 1-minute interval.
 func TestCurrentPingInterval(t *testing.T) {
 	origState := idleState
@@ -75,6 +75,7 @@ func TestCurrentPingInterval(t *testing.T) {
 		"page0": {{Type: "text", DataKey: "WanUP"}},
 		"page1": {{Type: "text", DataKey: "Ping0"}, {Type: "text", DataKey: "Ping1"}},
 	}
+	cfg.PingIntervalSeconds = 1
 	cfgNumPages = 2
 
 	idleState = STATE_ACTIVE
@@ -110,6 +111,37 @@ func TestCurrentPingInterval(t *testing.T) {
 	}
 	if INTERVAL_PING_IDLE != time.Minute {
 		t.Errorf("INTERVAL_PING_IDLE = %v, want 1m", INTERVAL_PING_IDLE)
+	}
+}
+
+func TestCurrentPingIntervalHonorsConfig(t *testing.T) {
+	origState, origPage, origCfg, origNum := idleState, currPageIdx, cfg, cfgNumPages
+	defer func() {
+		idleState, currPageIdx, cfg, cfgNumPages = origState, origPage, origCfg, origNum
+	}()
+
+	cfg.DisplayTemplate.Elements = map[string][]DisplayElement{
+		"page0": {{Type: "text", DataKey: "Ping0"}},
+	}
+	cfgNumPages = 1
+	currPageIdx = 0
+	cfg.PingIntervalSeconds = 30
+	idleState = STATE_ACTIVE
+	if got := currentPingInterval(); got != 30*time.Second {
+		t.Errorf("configured active interval: got %v, want 30s", got)
+	}
+	idleState = STATE_IDLE
+	if got := currentPingInterval(); got != time.Minute {
+		t.Errorf("idle should keep the 60s power-saving floor: got %v", got)
+	}
+
+	cfg.PingIntervalSeconds = 3600
+	if got := currentPingInterval(); got != time.Hour {
+		t.Errorf("long idle interval: got %v, want 1h", got)
+	}
+	idleState = STATE_ACTIVE
+	if got := currentPingInterval(); got != time.Hour {
+		t.Errorf("long active interval: got %v, want 1h", got)
 	}
 }
 
